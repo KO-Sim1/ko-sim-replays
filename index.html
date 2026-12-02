@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KO Sim Replays</title><style>
+:root{--bg:#f3f5f7;--panel:#ffffff;--ink:#16202c;--muted:#5d6b7b;--line:#dde3ea;--accent:#2f6fd6;--accent-soft:#dfe9fb;
+--win:#1f8a55;--loss:#c2463a;--chip:#eef1f5;--grid:#e6ebf1}
+@media (prefers-color-scheme: dark){:root{--bg:#10151c;--panel:#18202a;--ink:#e6ecf3;--muted:#93a1b2;--line:#2a3541;
+--accent:#7aa7f0;--accent-soft:#22324a;--win:#4fc48a;--loss:#f07a6d;--chip:#222c38;--grid:#253040;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1000px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.label{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
+.tile b{display:block;font-size:26px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+@media (max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:0}
+.scroll{overflow-x:auto}
+.won{color:var(--win);font-weight:600}.lost{color:var(--loss);font-weight:600}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--muted);font-size:12px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+select{font:inherit;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+svg text{fill:var(--muted);font-size:10px}
+</style></head><body><div class="wrap">
+<h1>KO Sim Replays</h1>
+<p class="sub">A Gen 8 LC practice bot. Every game it has played, with what it was thinking each turn.</p>
+<div class="tiles" id="tiles"></div>
+<div class="grid2">
+  <div class="panel"><div class="label">Win rate over time (last 25 games)</div><div id="trend"></div></div>
+  <div class="panel"><div class="label">Bot versions</div><div class="scroll"><table id="versions"></table></div></div>
+</div>
+<div class="panel"><div class="filters">
+  <select id="fres" aria-label="Result"><option value="">All results</option><option value="win">KO Sim won</option><option value="loss">KO Sim lost</option></select>
+  <select id="fver" aria-label="Version"><option value="">All versions</option></select>
+</div><div class="scroll"><table id="games"></table></div></div>
+</div>
+<script>
+const G=[];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const res=r=>r==="win"?'<span class="won">won</span>':r==="loss"?'<span class="lost">lost</span>':'<span class="pill">tie</span>';
+function tiles(){
+  const n=G.length,w=G.filter(g=>g.result==="win").length,l=G.filter(g=>g.result==="loss").length;
+  const p=n?w/n:0,se=n?Math.sqrt(p*(1-p)/n)*100:0;
+  const avg=n?G.reduce((a,g)=>a+(g.turns||0),0)/n:0;
+  const t=[["Games",n],["Won–lost",w+"–"+l],["Win rate",n?Math.round(p*100)+"%<small style='font-size:13px;color:var(--muted)'> ±"+Math.round(se)+"</small>":"–"],["Average turns",n?avg.toFixed(0):"–"]];
+  document.getElementById("tiles").innerHTML=t.map(([k,v])=>`<div class="panel tile"><span class="label">${k}</span><b>${v}</b></div>`).join("");
+}
+function trend(){
+  const old=[...G].reverse(),W=560,H=150,pl=34,pr=10,pt=10,pb=22,k=25,pts=[];
+  for(let i=0;i<old.length;i++){const s=old.slice(Math.max(0,i-k+1),i+1);pts.push(s.filter(g=>g.result==="win").length/s.length);}
+  const x=i=>pl+(old.length<2?0:(W-pl-pr)*i/(old.length-1)),y=v=>pt+(H-pt-pb)*(1-v);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Rolling win rate">`;
+  for(const v of [0,.25,.5,.75,1])s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" ${v===.5?'stroke-dasharray="4 4"':''}/><text x="${pl-6}" y="${y(v)+3}" text-anchor="end">${v*100}%</text>`;
+  if(pts.length){s+=`<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${pts.map((v,i)=>x(i)+","+y(v)).join(" ")}"/>`;
+    s+=`<circle cx="${x(pts.length-1)}" cy="${y(pts[pts.length-1])}" r="3.5" fill="var(--accent)"/>`;
+    s+=`<text x="${pl}" y="${H-6}">game 1</text><text x="${W-pr}" y="${H-6}" text-anchor="end">game ${pts.length}</text>`;}
+  else s+=`<text x="${W/2}" y="${H/2}" text-anchor="middle">No games yet</text>`;
+  document.getElementById("trend").innerHTML=s+"</svg>";
+}
+function versions(){
+  const m=new Map();for(const g of [...G].reverse()){if(!m.has(g.model))m.set(g.model,{first:g.when,n:0,w:0,l:0});const v=m.get(g.model);v.n++;if(g.result==="win")v.w++;if(g.result==="loss")v.l++;}
+  let h="<tr><th>Version</th><th>Live from</th><th>Games</th><th>Won–lost</th><th>Win rate</th></tr>";
+  for(const [k,v] of [...m].reverse())h+=`<tr><td>${esc(k)}</td><td class="num">${esc(v.first)}</td><td class="num">${v.n}</td><td class="num">${v.w}–${v.l}</td><td class="num">${Math.round(100*v.w/v.n)}%</td></tr>`;
+  document.getElementById("versions").innerHTML=m.size?h:"<tr><td>No games yet</td></tr>";
+  const sel=document.getElementById("fver");for(const k of [...m.keys()].reverse()){const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o);}
+}
+function games(){
+  const r=document.getElementById("fres").value,v=document.getElementById("fver").value;
+  let h="<tr><th>Date</th><th>Opponent</th><th>Result</th><th>Turns</th><th>Version</th><th>KO Sim's team</th><th></th></tr>";
+  const rows=G.filter(g=>(!r||g.result===r)&&(!v||g.model===v));
+  for(const g of rows)h+=`<tr><td class="num">${esc(g.when)}</td><td>${g.private&&g.opp==="private"?'<span class="pill">private</span>':esc(g.opp)+(g.private?' <span class="pill">private</span>':'')}</td><td>${res(g.result)}</td><td class="num">${g.turns??""}</td><td>${esc(g.model)}</td><td>${esc(g.team)}</td><td>${g.page?`<a href="${esc(g.page)}">watch ›</a>`:'<span style="color:var(--muted)">no replay</span>'}</td></tr>`;
+  document.getElementById("games").innerHTML=rows.length?h:"<tr><td>No games yet. Challenge KO Sim on Showdown in [Gen 8] LC.</td></tr>";
+}
+tiles();trend();versions();games();
+document.getElementById("fres").onchange=games;document.getElementById("fver").onchange=games;
+</script></body></html>
